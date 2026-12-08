@@ -1,0 +1,463 @@
+import hashlib
+import random
+import tkinter as tk
+from datetime import datetime
+from tkinter import scrolledtext
+
+# =====================================================================
+# 1. خوارزمية RSA والتوقيع الرقمي من الصفر (Core Cryptographic Engine)
+# =====================================================================
+
+
+def is_prime(n):
+    if n <= 1:
+        return False
+    if n <= 3:
+        return True
+    if n % 2 == 0 or n % 3 == 0:
+        return False
+    i = 5
+    while i * i <= n:
+        if n % i == 0 or n % (i + 2) == 0:
+            return False
+        i += 6
+    return True
+
+
+def generate_prime(min_val=150, max_val=450):
+    while True:
+        num = random.randint(min_val, max_val)
+        if is_prime(num):
+            return num
+
+
+def gcd(a, b):
+    while b != 0:
+        a, b = b, a % b
+    return a
+
+
+def mod_inverse(e, phi):
+    old_r, r = e, phi
+    old_s, s = 1, 0
+    while r != 0:
+        quotient = old_r // r
+        old_r, r = r, old_r - quotient * r
+        old_s, s = s, old_s - quotient * s
+    if old_r != 1:
+        raise ValueError("Modular inverse does not exist")
+    return old_s % phi
+
+
+def generate_keypair():
+    p = generate_prime(150, 450)
+    q = generate_prime(150, 450)
+    while p == q:
+        q = generate_prime(150, 450)
+    n = p * q
+    phi = (p - 1) * (q - 1)
+    e = random.randrange(2, phi)
+    while gcd(e, phi) != 1:
+        e = random.randrange(2, phi)
+    d = mod_inverse(e, phi)
+    return ((e, n), (d, n))
+
+
+def rsa_encrypt(public_key, plaintext):
+    e, n = public_key
+    return [pow(ord(char), e, n) for char in plaintext]
+
+
+def rsa_decrypt(private_key, ciphertext):
+    d, n = private_key
+    return "".join([chr(pow(num, d, n)) for num in ciphertext])
+
+
+def sign_message(private_key, message):
+    d, n = private_key
+    msg_hash = hashlib.sha256(message.encode("utf-8")).hexdigest()
+    signature = [pow(ord(char), d, n) for char in msg_hash]
+    return signature
+
+
+def verify_signature(public_key, message, signature):
+    try:
+        e, n = public_key
+        decrypted_hash = "".join([chr(pow(num, e, n)) for num in signature])
+        actual_hash = hashlib.sha256(message.encode("utf-8")).hexdigest()
+        return decrypted_hash == actual_hash
+    except Exception:
+        return False
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# =====================================================================
+# 2. واجهة الشات المشفر (Modern Split-Screen Chat GUI)
+# =====================================================================
+
+
+class RSASecureChatApp:
+
+    def __init__(self, root):
+        self.root = root
+        self.root.title("RSA End-to-End Encrypted & Signed Chat")
+        self.root.geometry("1120x680")
+        self.root.configure(bg="#0B141A")
+
+        self.alice_pub, self.alice_priv = generate_keypair()
+        self.bob_pub, self.bob_priv = generate_keypair()
+
+        self.tamper_next_msg = False
+
+        self.build_top_bar()
+        self.build_main_chat_area()
+
+    def build_top_bar(self):
+        top = tk.Frame(self.root, bg="#1F2C34", pady=10, padx=16)
+        top.pack(fill="x")
+
+        tk.Label(
+            top,
+            text="🔐 RSA Secure Messenger ",
+            font=("Segoe UI", 13, "bold"),
+            bg="#1F2C34",
+            fg="#E9EDEF",
+        ).pack(side="left")
+
+        tk.Button(
+            top,
+            text="🔄 Regenerate RSA Keys",
+            command=self.regenerate_keys,
+            bg="#00A884",
+            fg="#0B141A",
+            font=("Segoe UI", 9, "bold"),
+            relief="flat",
+            padx=12,
+            pady=4,
+            cursor="hand2",
+        ).pack(side="right")
+
+        self.keys_label = tk.Label(
+            top,
+            text=self.get_keys_summary(),
+            font=("Consolas", 9),
+            bg="#1F2C34",
+            fg="#8696A0",
+        )
+        self.keys_label.pack(side="right", padx=15)
+
+    def get_keys_summary(self):
+        return f"Bassel Pub:{self.alice_pub} | Eng.Hend Pub:{self.bob_pub}"
+
+    def regenerate_keys(self):
+        self.alice_pub, self.alice_priv = generate_keypair()
+        self.bob_pub, self.bob_priv = generate_keypair()
+        self.keys_label.config(text=self.get_keys_summary())
+        self.log_network(
+            "🔑 [SYSTEM] New RSA Keypairs generated for Bassel & Eng.Hend!\n"
+            + "-" * 42
+            + "\n"
+        )
+
+    def build_main_chat_area(self):
+        container = tk.Frame(self.root, bg="#0B141A")
+        container.pack(fill="both", expand=True, padx=10, pady=10)
+
+        container.columnconfigure(0, weight=4)
+        container.columnconfigure(1, weight=3)
+        container.columnconfigure(2, weight=4)
+        container.rowconfigure(0, weight=1)
+
+        # ---------------------------------------------------------
+        # 1. شاشة  (المرسل)
+        # ---------------------------------------------------------
+        alice_frame = tk.Frame(container, bg="#111B21", bd=1, relief="solid")
+        alice_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+
+        alice_hdr = tk.Frame(alice_frame, bg="#202C33", pady=10, padx=12)
+        alice_hdr.pack(fill="x")
+        tk.Label(
+            alice_hdr,
+            text="Bassel",
+            font=("Segoe UI", 11, "bold"),
+            bg="#202C33",
+            fg="#E9EDEF",
+        ).pack(side="left")
+        tk.Label(
+            alice_hdr,
+            text="Online",
+            font=("Segoe UI", 9),
+            bg="#202C33",
+            fg="#00A884",
+        ).pack(side="right")
+
+        self.alice_canvas = tk.Canvas(
+            alice_frame, bg="#0B141A", highlightthickness=0
+        )
+        self.alice_chat_box = tk.Frame(self.alice_canvas, bg="#0B141A")
+        self.alice_canvas.create_window(
+            (0, 0), window=self.alice_chat_box, anchor="nw", width=350
+        )
+        self.alice_chat_box.bind(
+            "<Configure>",
+            lambda e: self.alice_canvas.configure(
+                scrollregion=self.alice_canvas.bbox("all")
+            ),
+        )
+        self.alice_canvas.pack(fill="both", expand=True, padx=6, pady=6)
+
+        alice_input_bar = tk.Frame(alice_frame, bg="#202C33", pady=8, padx=8)
+        alice_input_bar.pack(fill="x")
+
+        self.alice_entry = tk.Entry(
+            alice_input_bar,
+            bg="#2A3942",
+            fg="#E9EDEF",
+            insertbackground="white",
+            font=("Segoe UI", 10),
+            relief="flat",
+        )
+        self.alice_entry.pack(
+            side="left", fill="x", expand=True, ipady=6, padx=(0, 8)
+        )
+        self.alice_entry.insert(0, "ازيك يا بشمهندسه ممكن تقفليلي العملي")
+        self.alice_entry.bind("<Return>", lambda e: self.send_message())
+
+        tk.Button(
+            alice_input_bar,
+            text="Send ➤",
+            command=self.send_message,
+            bg="#00A884",
+            fg="#0B141A",
+            font=("Segoe UI", 9, "bold"),
+            relief="flat",
+            padx=12,
+            pady=5,
+            cursor="hand2",
+        ).pack(side="right")
+
+        # ---------------------------------------------------------
+        # 2. مراقب الشبكة في المنتصف (Network & MITM Tamper Simulator)
+        # ---------------------------------------------------------
+        net_frame = tk.Frame(container, bg="#111B21", bd=1, relief="solid")
+        net_frame.grid(row=0, column=1, sticky="nsew", padx=6)
+
+        net_hdr = tk.Frame(net_frame, bg="#202C33", pady=10, padx=10)
+        net_hdr.pack(fill="x")
+        tk.Label(
+            net_hdr,
+            text="🌐 Public Network Channel",
+            font=("Segoe UI", 10, "bold"),
+            bg="#202C33",
+            fg="#38BDF8",
+        ).pack()
+
+        self.tamper_btn = tk.Button(
+            net_frame,
+            text="🕵️ MITM Attack: OFF (Click to Tamper Next Msg)",
+            command=self.toggle_tamper,
+            bg="#2A3942",
+            fg="#CBD5E1",
+            font=("Segoe UI", 9, "bold"),
+            relief="flat",
+            pady=7,
+            cursor="hand2",
+        )
+        self.tamper_btn.pack(fill="x", padx=8, pady=8)
+
+        self.network_log = scrolledtext.ScrolledText(
+            net_frame,
+            bg="#090E11",
+            fg="#7DD3FC",
+            font=("Consolas", 9),
+            relief="flat",
+            padx=8,
+            pady=8,
+        )
+        self.network_log.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+
+        # ---------------------------------------------------------
+        # 3. شاشة  (المستقبل)
+        # ---------------------------------------------------------
+        bob_frame = tk.Frame(container, bg="#111B21", bd=1, relief="solid")
+        bob_frame.grid(row=0, column=2, sticky="nsew", padx=(6, 0))
+
+        bob_hdr = tk.Frame(bob_frame, bg="#202C33", pady=10, padx=12)
+        bob_hdr.pack(fill="x")
+        tk.Label(
+            bob_hdr,
+            text="Eng.Hend",
+            font=("Segoe UI", 11, "bold"),
+            bg="#202C33",
+            fg="#E9EDEF",
+        ).pack(side="left")
+        tk.Label(
+            bob_hdr,
+            text="RSA Decryption Active",
+            font=("Segoe UI", 9),
+            bg="#202C33",
+            fg="#38BDF8",
+        ).pack(side="right")
+
+        self.bob_canvas = tk.Canvas(
+            bob_frame, bg="#0B141A", highlightthickness=0
+        )
+        self.bob_chat_box = tk.Frame(self.bob_canvas, bg="#0B141A")
+        self.bob_canvas.create_window(
+            (0, 0), window=self.bob_chat_box, anchor="nw", width=350
+        )
+        self.bob_chat_box.bind(
+            "<Configure>",
+            lambda e: self.bob_canvas.configure(
+                scrollregion=self.bob_canvas.bbox("all")
+            ),
+        )
+        self.bob_canvas.pack(fill="both", expand=True, padx=6, pady=6)
+
+        bob_footer = tk.Frame(bob_frame, bg="#202C33", pady=11, padx=10)
+        bob_footer.pack(fill="x")
+        tk.Label(
+            bob_footer,
+            text="🔒 Messages are verified using Bassel's Public Key",
+            font=("Segoe UI", 9),
+            bg="#202C33",
+            fg="#8696A0",
+        ).pack()
+
+    def toggle_tamper(self):
+        self.tamper_next_msg = not self.tamper_next_msg
+        if self.tamper_next_msg:
+            self.tamper_btn.config(
+                text="⚠️ MITM Attack: ON (Will Corrupt Next Msg!)",
+                bg="#DC2626",
+                fg="white",
+            )
+        else:
+            self.tamper_btn.config(
+                text="🕵️ MITM Attack: OFF (Click to Tamper Next Msg)",
+                bg="#2A3942",
+                fg="#CBD5E1",
+            )
+
+    def add_chat_bubble(
+        self, parent_frame, canvas, text, bg_color, status_text, status_color
+    ):
+        wrapper = tk.Frame(parent_frame, bg="#0B141A", pady=4, padx=6)
+        wrapper.pack(fill="x", anchor="e")
+
+        bubble = tk.Frame(wrapper, bg=bg_color, padx=10, pady=6)
+        bubble.pack(fill="x")
+
+        tk.Label(
+            bubble,
+            text=text,
+            bg=bg_color,
+            fg="#E9EDEF",
+            font=("Segoe UI", 10),
+            wraplength=290,
+            justify="left",
+        ).pack(anchor="w")
+
+        time_str = datetime.now().strftime("%I:%M %p")
+        tk.Label(
+            bubble,
+            text=f"{time_str}  •  {status_text}",
+            bg=bg_color,
+            fg=status_color,
+            font=("Segoe UI", 8, "bold"),
+        ).pack(anchor="e", pady=(3, 0))
+
+        self.root.update_idletasks()
+        canvas.yview_moveto(1.0)
+
+    def log_network(self, msg):
+        self.network_log.insert(tk.END, msg)
+        self.network_log.see(tk.END)
+
+    def send_message(self):
+        msg = self.alice_entry.get().strip()
+        if not msg:
+            return
+        self.alice_entry.delete(0, tk.END)
+
+        # 1. عرض الرسالة عند Alice (المرسل)
+        self.add_chat_bubble(
+            self.alice_chat_box,
+            self.alice_canvas,
+            msg,
+            bg_color="#005C4B",
+            status_text="Signed & Sent ✓",
+            status_color="#A7F3D0",
+        )
+
+        # 2.  بتوقع الرسالة بمفتاحها الخاص وتشفّرها بمفتاح  العام
+        signature = sign_message(self.alice_priv, msg)
+        ciphertext = rsa_encrypt(self.bob_pub, msg)
+
+        self.log_network("📤 [PACKET SENT]\n")
+        self.log_network(f"Ciphertext: {ciphertext[:7]}...\n")
+        self.log_network(f"Signature : {signature[:7]}...\n")
+
+        # 3. محاكاة تعديل الرسالة في الشبكة (MITM Attack) لو الزرار مفعل
+        received_text = rsa_decrypt(self.bob_priv, ciphertext)
+        if self.tamper_next_msg:
+            received_text = received_text + " [HACKED]"
+            self.log_network("⚠️ [MITM ALERT] Hacker altered packet in transit!\n")
+            self.toggle_tamper()
+
+        self.log_network("-" * 42 + "\n")
+
+        # 4.  بيفك التشفير ويتحقق من التوقيع بمفتاح  العام
+        is_valid = verify_signature(self.alice_pub, received_text, signature)
+
+        if is_valid:
+            self.add_chat_bubble(
+                self.bob_chat_box,
+                self.bob_canvas,
+                received_text,
+                bg_color="#202C33",
+                status_text="Decrypted & Verified ✓✓",
+                status_color="#38BDF8",
+            )
+        else:
+            self.add_chat_bubble(
+                self.bob_chat_box,
+                self.bob_canvas,
+                received_text,
+                bg_color="#7F1D1D",
+                status_text="INVALID SIGNATURE! (Tampered) ❌",
+                status_color="#FCA5A5",
+            )
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = RSASecureChatApp(root)
+    root.mainloop()
